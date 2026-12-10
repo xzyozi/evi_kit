@@ -4,15 +4,17 @@
 - 操作は、要素の文字（表示されているテキスト）で探して、実際のマウスイベントでクリックする。
 - 制約: iframe と Shadow DOM の中の要素は探せない。ブラウザのネイティブのダイアログ（alert、confirm）は扱わない。
 """
+
 import base64
 import json
+from pathlib import Path
 import shutil
 import socket
 import subprocess
 import tempfile
 import time
+from typing import Any
 import urllib.request
-from pathlib import Path
 
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
@@ -26,13 +28,20 @@ VIEWPORT = (1680, 1050)
 # 画面に見えていて、表示テキストが一致する要素のうち、いちばん内側のものを探して、中心の座標を返す
 FIND_JS = """
 ((want, exact, within, index) => {
-  const sel = within || 'button,[role=button],a,input[type=button],input[type=submit],label,mat-radio-button,[role=radio],[role=option],[role=menuitem],[role=tab],li,td,th,span,div,p,h1,h2,h3';
+  const sel = within || [
+    'button', '[role=button]', 'a', 'input[type=button]', 'input[type=submit]',
+    'label', 'mat-radio-button', '[role=radio]', '[role=option]', '[role=menuitem]',
+    '[role=tab]', 'li', 'td', 'th', 'span', 'div', 'p', 'h1', 'h2', 'h3'
+  ].join(',');
   const vis = e => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  const norm = s => (s || '').replace(/\\s+/g, '');   // 空白と改行を無視する（画面のボタンは「ホームに」と「戻る」の間に改行がある）
+  // 空白と改行を無視する（画面のボタンは「ホームに」と「戻る」の間に改行がある）
+  const norm = s => (s || '').replace(/\\s+/g, '');
   const w = norm(want);
   const txt = e => norm((e.innerText || e.value || '').trim());
-  let hits = Array.from(document.querySelectorAll(sel)).filter(e => vis(e) && (exact ? txt(e) === w : txt(e).includes(w)));
+  let hits = Array.from(document.querySelectorAll(sel)).filter(
+    e => vis(e) && (exact ? txt(e) === w : txt(e).includes(w))
+  );
   hits = hits.filter(e => !hits.some(o => o !== e && e.contains(o)));
   if (!hits.length) return {found: false};
   const e = hits[index < 0 ? hits.length + index : index];   // index=-1 は、いちばん後ろ（例: 下の「表示」ボタン）
@@ -105,15 +114,22 @@ def _free_port() -> int:
 class Browser:
     """Edge を起動して、1つのページを操作する。"""
 
-    def __init__(self, url: str = "about:blank", headless: bool = False, timeout: float = 15.0, edge_path: str | None = None):
+    def __init__(
+        self, url: str = "about:blank", headless: bool = False, timeout: float = 15.0, edge_path: str | None = None
+    ):
         self.timeout = timeout
         self.headless = headless
         self.port = _free_port()
         self.profile = tempfile.mkdtemp(prefix="evidence_tool_edge_")
         args = [
-            edge_path or find_edge(), f"--remote-debugging-port={self.port}", "--remote-allow-origins=*",
-            f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check",
-            "--disable-extensions", f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}",
+            edge_path or find_edge(),
+            f"--remote-debugging-port={self.port}",
+            "--remote-allow-origins=*",
+            f"--user-data-dir={self.profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-extensions",
+            f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}",
         ]
         args += ["--headless=new", "--disable-gpu", "about:blank"] if headless else [f"--app={url}"]
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -125,9 +141,11 @@ class Browser:
             self.call("Page.enable")
             self.call("Runtime.enable")
             self.call("Page.addScriptToEvaluateOnNewDocument", {"source": KEY_HOOK})
-            if headless:   # 画面の大きさを、実際の画面（1680×1050）に揃える
-                self.call("Emulation.setDeviceMetricsOverride", {
-                    "width": VIEWPORT[0], "height": VIEWPORT[1], "deviceScaleFactor": 1, "mobile": False})
+            if headless:  # 画面の大きさを、実際の画面（1680×1050）に揃える
+                self.call(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": VIEWPORT[0], "height": VIEWPORT[1], "deviceScaleFactor": 1, "mobile": False},
+                )
                 if url != "about:blank":
                     self.navigate(url)
             else:
@@ -175,7 +193,7 @@ class Browser:
                 self.events.append(msg)
 
     # --- 操作 ---
-    def evaluate(self, expression: str):
+    def evaluate(self, expression: str) -> Any:
         r = self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
         if "exceptionDetails" in r:
             raise CdpError("ページ内のスクリプトでエラー: " + str(r["exceptionDetails"].get("text")))
@@ -196,7 +214,7 @@ class Browser:
                 if self.evaluate(f"!!({js_condition})"):
                     return
             except CdpError:
-                pass   # 画面の切り替え中は、評価に失敗することがある
+                pass  # 画面の切り替え中は、評価に失敗することがある
             time.sleep(0.2)
         raise CdpError(f"待ち合わせがタイムアウトしました: {js_condition}")
 
@@ -218,8 +236,11 @@ class Browser:
         return bool(r and r.get("found"))
 
     def _click_at(self, x: float, y: float) -> None:
-        for t, extra in (("mouseMoved", {}), ("mousePressed", {"button": "left", "clickCount": 1}),
-                         ("mouseReleased", {"button": "left", "clickCount": 1})):
+        for t, extra in (
+            ("mouseMoved", {}),
+            ("mousePressed", {"button": "left", "clickCount": 1}),
+            ("mouseReleased", {"button": "left", "clickCount": 1}),
+        ):
             self.call("Input.dispatchMouseEvent", {"type": t, "x": x, "y": y, **extra})
 
     def click_text(self, text: str, exact: bool = True, within: str | None = None, index: int = 0) -> None:

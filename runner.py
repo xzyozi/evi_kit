@@ -4,9 +4,11 @@
 - 編集モードのシナリオは、終了時（正常・失敗・中断）に必ず go_home（「ホームに戻る」）を実行する。
 - ブラウザの操作は Adapter に任せる（browser.py）。ここは流れだけを持つ。
 """
-import re
+
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Protocol
 
 from .scenario import Scenario, Step
@@ -17,7 +19,9 @@ class StepError(RuntimeError):
 
 
 class Adapter(Protocol):
-    def perform(self, step: Step, capture=None) -> None: ...         # 自動の手順を実行する。失敗は StepError。capture(i) で、途中で i 番目の見出しの画面を撮れる
+    def perform(
+        self, step: Step, capture: Callable[[int], None] | None = None
+    ) -> None: ...  # 自動の手順を実行する。失敗は StepError。capture(i) で、途中で i 番目の見出しの画面を撮れる
     def wait_user(self, step: Step, prompt: str, with_shot: bool) -> str: ...  # "shot"（撮影の合図）または "next"
     def screenshot(self, path: Path) -> None: ...
     def go_home(self) -> None: ...
@@ -26,9 +30,9 @@ class Adapter(Protocol):
 @dataclass
 class StepResult:
     no: int
-    mode_used: str                     # auto / manual / manual(fallback)
-    status: str                        # done / failed
-    images: dict[str, Path] = field(default_factory=dict)   # 見出し → 画像
+    mode_used: str  # auto / manual / manual(fallback)
+    status: str  # done / failed
+    images: dict[str, Path] = field(default_factory=dict)  # 見出し → 画像
     note: str = ""
 
 
@@ -51,7 +55,13 @@ def safe_name(text: str) -> str:
     return re.sub(r'[\\/:*?"<>|\s]+', "_", text).strip("_")[:80] or "shot"
 
 
-def run(scenario: Scenario, adapter: Adapter, evidence_dir: Path, max_retry: int = 2, log=print) -> RunResult:
+def run(
+    scenario: Scenario,
+    adapter: Adapter,
+    evidence_dir: Path,
+    max_retry: int = 2,
+    log: Callable[[str], None] = print,
+) -> RunResult:
     result = RunResult(case=scenario.case)
     case_dir = Path(evidence_dir) / f"No.{scenario.case}"
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -78,7 +88,7 @@ def _image_path(step: Step, case_dir: Path, heading: str | None = None, suffix: 
     return case_dir / f"{step.no:02d}_{base}{suffix}.png"
 
 
-def _run_step(step: Step, adapter: Adapter, case_dir: Path, max_retry: int, log) -> StepResult:
+def _run_step(step: Step, adapter: Adapter, case_dir: Path, max_retry: int, log: Callable[[str], None]) -> StepResult:
     res = StepResult(no=step.no, mode_used=step.mode, status="done")
     if step.mode == "auto":
         last_error = ""
@@ -122,7 +132,9 @@ def _run_step(step: Step, adapter: Adapter, case_dir: Path, max_retry: int, log)
     return res
 
 
-def _manual(step: Step, adapter: Adapter, case_dir: Path, res: StepResult, log, prompt: str) -> None:
+def _manual(
+    step: Step, adapter: Adapter, case_dir: Path, res: StepResult, log: Callable[[str], None], prompt: str
+) -> None:
     """人が操作する。見出しごとに撮影の合図（shot）を待つ。合図が next なら、残りの撮影は行わない。"""
     if not step.shots:
         adapter.wait_user(step, prompt, with_shot=False)
