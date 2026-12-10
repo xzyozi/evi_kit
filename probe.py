@@ -6,8 +6,11 @@
 - 構造の要約（JSON）: 操作できる要素の文字・役割、canvas・svg・iframe・Shadow DOM の数
 目的: 要素を文字で探せるか、系統図が文字（DOM）か canvas かを、実際の画面で確認する。
 """
+
+from collections.abc import Callable
 import json
 from pathlib import Path
+from typing import Any
 
 from .scenario import Step
 
@@ -36,25 +39,29 @@ SNAPSHOT_JS = """
 """
 
 
-def snapshot(browser) -> dict:
+def snapshot(browser: Any) -> dict[str, Any]:
     return browser.evaluate(SNAPSHOT_JS)
 
 
 def summarize(snap: dict) -> str:
     c = snap["counts"]
     with_text = sum(1 for i in snap["interactive"] if i["text"] or i["aria"])
-    return (f"要素 {c['elements']} 個 / 操作できる要素 {len(snap['interactive'])} 個（文字または aria あり {with_text}） / "
-            f"canvas {c['canvas']}、svg {c['svg']}、iframe {c['iframe']}、Shadow DOM {c['shadow_roots']}")
+    return (
+        f"要素 {c['elements']} 個 / 操作できる要素 {len(snap['interactive'])} 個（文字または aria あり {with_text}） / "
+        f"canvas {c['canvas']}、svg {c['svg']}、iframe {c['iframe']}、Shadow DOM {c['shadow_roots']}"
+    )
 
 
-def run_probe(adapter, out_dir: Path, log=print) -> list[Path]:
+def run_probe(adapter: Any, out_dir: Path, log: Callable[[str], None] = print) -> list[Path]:
     """F9 で記録、Enter で終了。保存した PNG のパスを返す。"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
     n = 0
     while True:
-        sig = adapter.wait_user(Step(no=n + 1, mode="manual"), "画面を撮りたい状態にして F9 で記録します（終了は Enter）", True)
+        sig = adapter.wait_user(
+            Step(no=n + 1, mode="manual"), "画面を撮りたい状態にして F9 で記録します（終了は Enter）", True
+        )
         if sig != "shot":
             break
         n += 1
@@ -63,7 +70,9 @@ def run_probe(adapter, out_dir: Path, log=print) -> list[Path]:
         adapter.browser.screenshot(base.with_suffix(".png"))
         html = adapter.browser.evaluate("document.documentElement.outerHTML")
         base.with_suffix(".html").write_text(html, encoding="utf-8", newline="\n")
-        base.with_suffix(".json").write_text(json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+        base.with_suffix(".json").write_text(
+            json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
+        )
         saved.append(base.with_suffix(".png"))
         log(f"記録 {n}: {summarize(snap)}")
     return saved

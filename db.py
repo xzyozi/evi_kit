@@ -2,12 +2,14 @@
 
 - 接続情報は config\\db.ini（表示しない）。[db]（host, port, dbname, user, password, schema）または
   従来の [postgresql]（database）の形式を読む。
-- 読み取り専用: セッションを read only にし、SELECT（または WITH）の単一の文だけを受け付け、終了時に必ずロールバックする。
+- 読み取り専用: セッションを read only にし、SELECT（または WITH）の単一の文だけを受け付け、
+  終了時に必ずロールバックする。
 """
+
 import configparser
 from pathlib import Path
 
-KYC = Path(__file__).resolve().parents[3]   # kyc\tools\evidence-tool\evidence_tool\db.py → kyc
+KYC = Path(__file__).resolve().parents[3]  # kyc\tools\evidence-tool\evidence_tool\db.py → kyc
 CONFIG = KYC / "config/db.ini"
 
 
@@ -26,7 +28,7 @@ def check_select(sql: str) -> str:
 
 
 def read_config(path: Path = CONFIG) -> dict:
-    cp = configparser.RawConfigParser()   # パスワード中の % を、そのまま扱う
+    cp = configparser.RawConfigParser()  # パスワード中の % を、そのまま扱う
     if not cp.read(path, encoding="utf-8"):
         raise DbError("接続情報がありません: config\\db.ini")
     section = "db" if cp.has_section("db") else "postgresql"
@@ -34,8 +36,12 @@ def read_config(path: Path = CONFIG) -> dict:
         raise DbError("db.ini に [db] または [postgresql] のセクションがありません")
     g = lambda *keys: next((cp.get(section, k) for k in keys if cp.has_option(section, k)), None)  # noqa: E731
     cfg = {
-        "host": g("host"), "port": g("port") or "5432", "dbname": g("dbname", "database"),
-        "user": g("user"), "password": g("password"), "schema": g("schema") or "public",
+        "host": g("host"),
+        "port": g("port") or "5432",
+        "dbname": g("dbname", "database"),
+        "user": g("user"),
+        "password": g("password"),
+        "schema": g("schema") or "public",
     }
     missing = [k for k in ("host", "dbname", "user", "password") if not cfg[k]]
     if missing:
@@ -51,8 +57,13 @@ def query_rows(sql: str, path: Path = CONFIG) -> list[dict]:
     cfg = read_config(path)
     try:
         conn = psycopg2.connect(
-            host=cfg["host"], port=cfg["port"], dbname=cfg["dbname"], user=cfg["user"], password=cfg["password"],
-            options=f"-c search_path={cfg['schema']}", connect_timeout=10,
+            host=cfg["host"],
+            port=cfg["port"],
+            dbname=cfg["dbname"],
+            user=cfg["user"],
+            password=cfg["password"],
+            options=f"-c search_path={cfg['schema']}",
+            connect_timeout=10,
         )
     except psycopg2.Error as e:
         raise DbError("DBに接続できません: " + type(e).__name__) from e
@@ -61,7 +72,7 @@ def query_rows(sql: str, path: Path = CONFIG) -> list[dict]:
         with conn.cursor() as cur:
             cur.execute(sql)
             names = [d[0] for d in cur.description]
-                        # 固定長の文字列（char）は、後ろに空白が付くため、取り除く
+            # 固定長の文字列（char）は、後ろに空白が付くため、取り除く
             return [{n: ("" if v is None else str(v).strip()) for n, v in zip(names, row)} for row in cur.fetchall()]
     except psycopg2.Error as e:
         raise DbError("SQLの実行に失敗しました: " + type(e).__name__) from e
