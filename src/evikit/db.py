@@ -9,8 +9,7 @@
 import configparser
 from pathlib import Path
 
-KYC = Path(__file__).resolve().parents[3]  # kyc\tools\evidence-tool\evidence_tool\db.py → kyc
-CONFIG = KYC / "config/db.ini"
+CONFIG = Path("config/db.ini")
 
 
 class DbError(RuntimeError):
