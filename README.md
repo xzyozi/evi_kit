@@ -1,42 +1,64 @@
-# DEFAULT_PROJECT
+# evikit
 
-Pythonプロジェクトの初期構成と、ドキュメント検証用のCI設定を管理するテンプレートです。
+軽量・最小依存で「事前確認〜半自動（自動＋手動フォールバック）の実行〜Excel貼付」までを一貫して扱う Python ツールキットです。
 
-## 構成
+## 特徴
 
-- `pyproject.toml`: Pythonプロジェクトと開発ツールの基本設定
-- `docs/`: 要求、設計、手順、検証結果などのドキュメント
-- `.github/workflows/`: ドキュメントとMermaid図のCI定義
-- `.github/scripts/`: CIから呼び出す検証スクリプト
+- **半自動シナリオ実行 (`runner`)**: 自動手順の失敗時にリトライを行い、上限超過時は手動操作へフォールバックします。編集系シナリオでは中断・失敗時にも後片付けを実行します。
+- **軽量ブラウザ操作 (`cdp`)**: Chrome DevTools Protocol (CDP / WebSocket) を用いて専用プロファイルで Edge を操作します。
+- **画面構造調査 (`probe`)**: ユーザー操作と F9 キーによる記録で、画面キャプチャ・HTML・操作要素サマリ JSON を保存します。
+- **読み取り専用 DB 照会 (`db`)**: `SELECT` / `WITH` の単一クエリのみを許可し、Read-Only セッション・終了時ロールバックを強制します。
+- **証跡貼付 (`evidence`)**: 元の Excel ファイルを変更せず、見出し行を基準にリサイズした画像を別ファイルへ貼り付けます。
 
-## ドキュメント検証
+## ディレクトリ構成
 
-ローカルでは次のコマンドで、`docs/` とルートREADMEを検証できます。
-
-```powershell
-python .github/scripts/validate_docs.py docs README.md
+```text
+evi_kit/
+├── src/evikit/
+│   ├── __init__.py    # パッケージメタデータ
+│   ├── cli.py         # CLI エントリーポイント (evikit)
+│   ├── scenario.py    # Scenario / Step データモデル
+│   ├── runner.py      # 半自動シナリオ実行・Adapter プロトコル
+│   ├── cdp.py         # Edge / CDP 操作基盤
+│   ├── probe.py       # 画面構造調査 (DOM / 要素サマリ)
+│   ├── db.py          # 読み取り専用 DB 照会
+│   └── evidence.py    # Excel エビデンス貼付
+├── tests/             # pytest ユニットテスト
+├── docs/              # 設計書・開発基盤ドキュメント
+├── pyproject.toml     # パッケージ定義・Ruff / Mypy / Pytest 設定
+└── .github/ci.sh      # プロジェクト CI 契約スクリプト
 ```
 
-Mermaid図を検証する場合は、Node.jsが必要です。
+## セットアップと検証
 
-```powershell
+開発用依存関係を含めて環境を構築するには `uv` を使用します。
+
+```bash
+uv sync --extra dev
+```
+
+CLI エントリーポイントの動作確認:
+
+```bash
+uv run --no-sync evikit --help
+```
+
+ローカルでの品質チェック（Ruff / Mypy / Pytest + カバレッジ）は次を実行します。
+
+```bash
+bash .github/ci.sh
+```
+
+ドキュメント検証および Mermaid 検証:
+
+```bash
+python3 .github/scripts/validate_docs.py docs README.md
 node .github/scripts/validateMermaidMarkdown.mjs --all
 ```
 
-## CI契約
+## ドキュメント
 
-プロジェクト固有のビルド・テストは、`.github/ci.sh` または `Makefile` の `ci` ターゲットから実行します。ラッパースクリプトは `set -euo pipefail` を使用し、Makefileでは検証コマンドの失敗を無視しません。
-
-契約が存在しない場合の扱いは、`.github/workflows/ci.yml` がソースコードの有無で動的に決めます。
-
-| 状態                                             | 結果                   |
-| :----------------------------------------------- | :--------------------- |
-| 契約あり                                         | 契約を実行する         |
-| 契約なし・ソースコードあり(派生プロジェクト)     | 設定漏れとして失敗する |
-| 契約なし・ソースコードなし(このテンプレート自体) | 警告のみで成功する     |
-
-ソースコードの判定では、`.github/`、`docs/`、`templates/`、`tests/` を除きます。リポジトリ変数 `CI_REQUIRE_CONTRACT` を `true` にすると契約なしを常に失敗にし、`false` にすると常に警告のみにします。コピーして使う場合は、設定の変更は不要です。
-
-文書検証の対象は `docs/**/*.md` とルート `README.md` です。文書検証のスクリプトまたはワークフローが変更された場合も起動します。Mermaid検証は同じ文書範囲を対象にし、検証スクリプトと関連ワークフローの変更でも起動します。
-
-TypeScriptプロジェクトでは `package.json` と `package-lock.json` を必ずコミットし、CIは `npm ci` だけを使用します。lockfileがない場合はCIを失敗させます。
+- [ドキュメントガバナンス](docs/README.md)
+- [evikit 基本設計書](docs/design/basic_design.md)
+- [Python プロジェクト環境構築手順書](docs/setup/python_setup.md)
+- [Python プロジェクトセットアップガイド](docs/setup/toml_project_setup.md)
