@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 # プロジェクト固有の情報（ここだけ書き換えればOK）
-name = "my-awesome-project"  
+name = "evikit"
 version = "0.1.0"
-description = "A modern Python project template"
+description = "Lightweight toolkit for precheck, semi-automated execution, and evidence collection"
 readme = "README.md"
 requires-python = ">=3.10"
 
@@ -15,6 +15,12 @@ dependencies = [
     # 例: "requests>=2.31.0",
     # 例: "pydantic>=2.0.0"
 ]
+
+[project.scripts]
+evikit = "evikit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [project.optional-dependencies]
 # 開発・テスト環境専用のパッケージ（uv sync --extra dev で導入）
