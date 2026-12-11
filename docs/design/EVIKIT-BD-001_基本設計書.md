@@ -5,14 +5,16 @@ document_number: "EVIKIT-BD-001"
 document_role: "normative"
 ssot_scope: "system_architecture"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-10"
-updated_at: "2026-12-10"
+updated_at: "2026-12-11"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit 全体の目的・モジュール境界・疎結合アーキテクチャ方針を明記し、開発・拡張時の設計のブレを防ぐため"
 related_documents:
   - "ドキュメントガバナンス（相対パス: ../README.md）"
+  - "EVIKIT-DD-001 詳細設計書正本（相対パス: ./EVIKIT-DD-001_詳細設計書.md）"
+  - "EVIKIT-DS-001 データ構造仕様書正本（相対パス: ./EVIKIT-DS-001_データ構造仕様書.md）"
   - "Pythonプロジェクトセットアップガイド（相対パス: ../setup/toml_project_setup.md）"
   - "Python環境構築手順書（相対パス: ../setup/python_setup.md）"
   - "Git Flowとブランチポリシー（相対パス: ../setup/git_flow_and_branch_policy.md）"
@@ -57,7 +59,7 @@ related_documents:
 ### 1.3 本書のSSOT範囲と文書境界
 
 - **本書の正本範囲**: `system_architecture`。`evikit` 全体の目的、モジュール構成、責務境界、安全設計方針を定義する。
-- **詳細設計との境界**: 個別関数のシグネチャ、DTO 詳細、状態遷移条件は将来作成する詳細設計書（DD）を正本とする。
+- **詳細設計との境界**: 個別関数の契約、DTO 詳細、状態遷移条件は詳細設計書（[EVIKIT-DD-001](./EVIKIT-DD-001_詳細設計書.md)）、保存ファイルの形式・配置・書き込み契約はデータ構造仕様書（[EVIKIT-DS-001](./EVIKIT-DS-001_データ構造仕様書.md)）を正本とする。
 - **全体ルール**: 文書分類、Frontmatter、ライフサイクルは [`docs/README.md`](../README.md) を正本とする。
 
 ---
@@ -114,7 +116,7 @@ flowchart TD
 - **入出力と信頼境界**: DB 照会入力は `check_select()` により `SELECT` / `WITH` の単一文に限定し、セミコロンを含む複文を拒否する。
 - **タイムアウトと再試行制御**: `runner.run()` の自動手順は `max_retry`（既定 2 回）を上限として再試行し、失敗時は手動モード（`manual(fallback)`）へ遷移して無限ループを防ぐ。`cdp` は既定 15 秒のタイムアウトを持つ。
 - **失敗時保全契約**:
-  - `runner.run()` は `KeyboardInterrupt` や手順失敗時でも編集モードの後片付け（`go_home`）を試行し、失敗時は `cleanup_ok=False` として利用者へ通知する。
+  - `runner.run()` は編集モードのシナリオで、終了時（正常終了・`KeyboardInterrupt` による中断・例外）に後片付け（`go_home`）を試行し、失敗時は `cleanup_ok=False` として利用者へ通知する。自動手順の失敗は手動フォールバックで続行し、手順単位では後片付けしない。
   - `evidence.paste()` は入力ファイルと出力ファイルが同一パスの場合にエラーとし、元ファイルを上書きしない。
 - **機密情報・監査ログ方針**: DB 接続情報（`db.ini`）のパスワード等はログや例外メッセージへ出力しない。
 
@@ -149,3 +151,4 @@ flowchart TD
 | 版数    | 改訂日     | 変更者           | 変更内容・変更理由 (Why) |
 | :------ | :--------- | :--------------- | :----------------------- |
 | Rev.1.0 | 2026-12-10 | evikit 開発チーム | 新規作成（初版制定）     |
+| Rev.1.1 | 2026-12-11 | evikit 開発チーム | DD・DS の作成に伴い参照先を追加。後片付けの記述を実装（終了時に実行）に合わせて修正 |
