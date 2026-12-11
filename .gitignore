@@ -37,6 +37,9 @@ Thumbs.db
 !/.vscode/settings.json
 !/.vscode/launch.json
 
+# DB connection settings (contains credentials)
+/config/db.ini
+
 # agent
 .kiro/*
 
