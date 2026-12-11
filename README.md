@@ -62,3 +62,4 @@ node .github/scripts/validateMermaidMarkdown.mjs --all
 - [evikit 基本設計書](docs/design/EVIKIT-BD-001_基本設計書.md)
 - [Python プロジェクト環境構築手順書](docs/setup/python_setup.md)
 - [Python プロジェクトセットアップガイド](docs/setup/toml_project_setup.md)
+- [AI エージェント向け運用ルール](AGENTS.md)
