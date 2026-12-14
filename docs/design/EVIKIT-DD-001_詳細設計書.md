@@ -5,9 +5,9 @@ document_number: "EVIKIT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "approved"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-11"
-updated_at: "2026-12-11"
+updated_at: "2026-12-14"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit コアモジュールの関数契約、DTO、実行制御の状態遷移、失敗時契約を定義し、実装・変更時の不整合やバグを防ぐため"
@@ -35,7 +35,7 @@ related_documents:
 - **データ境界 (DTO vs DAO)**: 本書はメモリ上の DTO（`Step`、`Scenario`、`StepResult`、`RunResult`、`PasteResult`）を管理する。ファイルとして保存されるデータ（`db.ini`、証跡画像、調査出力、Excel）の形式は、データ構造仕様書（EVIKIT-DS-001）を正本とする。
 - **BDとの関係**: 目的、責務、境界、横断方針は基本設計書を正本とし、本書は機能単位へ具体化する。
 - **他文書との関係**: 品質ゲート（静的解析・型検査・テストの実行条件と合格基準）は `toml_project_setup.md`、テストケースと実行結果はテスト計画・結果報告書を正本とし、本書へ再掲しない。
-- **外部公開契約**: 外部システムへ提供する API は存在しない。CLI は `--version` の表示とヘルプ出力のみで、外部公開の機能はない。そのため IF/API仕様書は作成しない。`cdp` が利用する Chrome DevTools Protocol と、PostgreSQL への接続は、`evikit` が外部の仕様を利用する側であり、本書は利用方法だけを記載する。
+- **外部公開契約**: 外部システムへ提供する API は存在しない。CLI は `--version` の表示とヘルプ出力のみで、外部公開の機能はない。そのため IF/API仕様書は作成しない。`cdp` が利用する Chrome DevTools Protocol と、PostgreSQL への接続は、`evikit` が外部の仕様を利用する側であり、本書は利用方法だけを記載する。Chrome DevTools Protocol の仕様の正本は公式リファレンスとし（URL は F-014）、`evikit` が使う命令は F-014 に記載する。
 - **責務の対象外**: 保存形式・ファイル配置（DS）、モジュール構成と安全設計方針（BD）、業務固有の画面操作（`Adapter` 実装側）。
 - **矛盾時の扱い**: 文書の更新日ではなく、該当する `ssot_scope` の正本を更新し、関連文書を追従させる。
 
@@ -181,6 +181,40 @@ related_documents:
 - **事前条件**: `Browser` が初期化済みで接続中である。
 - **事後条件**: 要素が見つからない場合は `CdpError`（`画面に<対象>が見つかりません`）。ブラウザが閉じられた場合は `CdpError`（`ブラウザが閉じられました`）。
 - **制約**: iframe と Shadow DOM 内の要素、ブラウザ標準ダイアログ（`alert`、`confirm`）は対象外とする（基本設計書 1.1）。
+
+**CDP のメッセージ形式**（`Browser.call` が扱う。形式の正本は公式リファレンス）
+
+| 種別 | 形 | 備考 |
+| :--- | :--- | :--- |
+| 要求 | `id`、`method`、`params` を持つ JSON | `id` は命令ごとの通し番号（`Browser._id`。送る直前に 1 増やす）。HTML 要素の `id` ではない。送る側が自由に付けられ、`evikit` は 1 から連番にする |
+| 応答 | 要求と同じ `id` と、`result`（成功）または `error`（失敗） | `error` は `CdpError`（`<命令名>: <メッセージ>`）にする |
+| 通知（イベント） | `id` を持たず、`method` と `params` を持つ JSON | `events` へ蓄積する。応答の待ちは続ける |
+
+**使用する CDP の命令**（`evikit` が使うのは次の 9 種類。命令名と引数の形は CDP の仕様で固定。どれを、どの順で使うかは本書が定める）
+
+| 命令 | 使う場面 | 主な引数 |
+| :--- | :--- | :--- |
+| `Page.enable`、`Runtime.enable` | 起動時（この順） | なし |
+| `Page.addScriptToEvaluateOnNewDocument` | 起動時。キー合図の監視スクリプトを、以降に開く画面へ自動で入れる | `source` |
+| `Emulation.setDeviceMetricsOverride` | ヘッドレスの起動時のみ。画面を 1680×1050 に揃える | 幅、高さ、倍率 1、モバイルでない |
+| `Page.navigate` | `navigate(url)`、ヘッドレスの起動時（URL が `about:blank` 以外） | `url` |
+| `Runtime.evaluate` | ページ内の JavaScript 実行。要素探索、待機、状態の読み取りのすべて | `expression`、値で返す、Promise の完了を待つ |
+| `Input.dispatchMouseEvent` | クリック。移動、押下、解放の 3 回 | 種別、座標 x と y、左ボタン、クリック回数 1 |
+| `Input.dispatchKeyEvent` | `press_key`。押下と解放の 2 回 | 種別（`rawKeyDown`、`keyUp`）、`key`、`code`、仮想キーコード |
+| `Page.captureScreenshot` | `screenshot` | 形式 `png`。結果は base64 で、デコードして保存する |
+
+DOM の操作は、CDP の DOM 専用の命令を使わず、`Runtime.evaluate` でページ内に JavaScript を送って行う。DOM は読み取りのみで、書き換えない（スクロールと、キー監視の追加を除く）。
+
+**ページ内で実行するスクリプト**
+
+| 名前 | 役割 | 返す値 |
+| :--- | :--- | :--- |
+| `FIND_JS` | 見えている要素から、表示文字が一致するものを探す（空白・改行を無視、内側を優先） | `found`、一致数 `n`、中心の座標 `x`・`y` |
+| `ROW_JS` | 表の行（セルの文字が一致）の、選択用ラジオボタンを探す | `found`、`x`、`y` |
+| `CSS_JS` | CSS セレクタに合う、見えている要素を探す | `found`、`x`、`y` |
+| `KEY_HOOK` | F9 で `window.__signal` に `shot`、F10 で `next` を入れる。ブラウザ本来の動作は止める | なし |
+
+**参照**: 命令名・引数・戻り値の仕様の正本は、CDP の公式リファレンス（https://chromedevtools.github.io/devtools-protocol/ ）とする。本書は、`evikit` が使う命令と使い方だけを定める。
 
 ### 2.3 入力 DTO スキーマ・パラメータ仕様
 
@@ -461,3 +495,4 @@ sequenceDiagram
 | 版数    | 改訂日     | 変更者            | 変更内容・変更理由 (Why)   |
 | :------ | :--------- | :---------------- | :------------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）       |
+| Rev.1.1 | 2026-12-14 | evikit 開発チーム | F-014 に CDP のメッセージ形式、使用する命令、ページ内スクリプトを追記し、公式リファレンスへの参照を追加 |
