@@ -4,6 +4,8 @@ updates:
   # 派生プロジェクトでは、使用する言語のエコシステム（pip / npm / cargo など）を追加する。
   - package-ecosystem: "github-actions"
     directory: "/"
+    # 更新の PR は、日常の開発ブランチ（develop）へ向ける。CI を通してから取り込むため。
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     # 公開直後のバージョンを避ける（サプライチェーン対策）。
