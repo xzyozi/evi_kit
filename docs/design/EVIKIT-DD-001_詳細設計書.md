@@ -5,9 +5,9 @@ document_number: "EVIKIT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "approved"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-11"
-updated_at: "2026-12-14"
+updated_at: "2026-12-27"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit コアモジュールの関数契約、DTO、実行制御の状態遷移、失敗時契約を定義し、実装・変更時の不整合やバグを防ぐため"
@@ -61,6 +61,10 @@ related_documents:
 | F-012  | `run_probe`                                     | `evikit.probe`    | 利用側スクリプト         | `Adapter.wait_user`、`snapshot`      | 同期          | なし         | 調査出力（PNG・HTML・JSON）の保存             | 内部     |
 | F-013  | `Browser.__init__` / `Browser.close`            | `evikit.cdp`      | 利用側、`Adapter` 実装   | `subprocess`、`websockets`           | 同期          | なし         | Edge プロセスの起動・終了、一時プロファイル作成・削除 | 内部 |
 | F-014  | `Browser` の操作（`call`、`evaluate`、`click_*`、`wait_*`、`press_key`、`screenshot`、`navigate`、`is_visible`） | `evikit.cdp` | `Adapter` 実装、`probe` | CDP (WebSocket) | 同期 | なし（操作による） | 画面操作、スクリーンショット保存 | 内部 |
+| F-015  | `result_to_dict`                                | `evikit.report`   | `write_report`、利用側   | なし                                 | 同期          | あり         | なし                                          | 内部     |
+| F-016  | `format_markdown`                               | `evikit.report`   | `write_report`、利用側   | なし                                 | 同期          | あり         | なし                                          | 内部     |
+| F-017  | `format_issues_text`                            | `evikit.report`   | `write_report`、利用側   | なし                                 | 同期          | あり         | なし                                          | 内部     |
+| F-018  | `write_report`                                  | `evikit.report`   | 利用側スクリプト         | `result_to_dict`、`format_markdown`、`format_issues_text` | 同期 | なし（出力先を上書き） | `result.json`、`記録.md`、`issues.txt` の保存 | 内部 |
 
 ### 2.2 主要関数・機能の契約
 
@@ -215,6 +219,24 @@ DOM の操作は、CDP の DOM 専用の命令を使わず、`Runtime.evaluate` 
 | `KEY_HOOK` | F9 で `window.__signal` に `shot`、F10 で `next` を入れる。ブラウザ本来の動作は止める | なし |
 
 **参照**: 命令名・引数・戻り値の仕様の正本は、CDP の公式リファレンス（https://chromedevtools.github.io/devtools-protocol/ ）とする。本書は、`evikit` が使う命令と使い方だけを定める。
+
+#### 機能契約（機能ID: F-015〜F-018）
+
+- **対象機能・関数名**: `evikit.report` の `result_to_dict(result) -> dict[str, Any]`、`format_markdown(result) -> str`、`format_issues_text(result) -> str`、`write_report(result, out_dir) -> dict[str, Path]`。
+- **機能概要**: `RunResult` / `StepResult` をテキスト形式（JSON・Markdown・要確認抽出テキスト）へ整形・保存する。画像バイナリ、DOM 全体、DB 接続情報は含めず、画像ファイルは開かない。
+- **事前条件**: `result` が `RunResult` であること。`write_report` は `out_dir` が書き込み可能であること。
+- **全体 `status` の判定優先順**:
+  1. `aborted` が真なら `"aborted"`
+  2. `cleanup_ok is False`、またはいずれかの手順が `status != "done"` なら `"failed"`
+  3. いずれかの手順が `mode_used == "manual(fallback)"` なら `"fallback"`
+  4. それ以外は `"done"`
+- **事後条件**:
+  - `result_to_dict`: `images` は見出し→パス文字列（`str(path)`）の辞書へ変換する。
+  - `format_markdown`: セル内の改行を空白 1 つへ畳み、`|` を `\|` へエスケープした表を含む UTF-8・LF 文字列（末尾改行あり）を返す。
+  - `format_issues_text`: 中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"` のみを列挙する。該当なしの場合は `No.<case>: 問題なし` の 1 行を返す。
+  - `write_report`: `out_dir` を作成し、`result.json`、`記録.md`、`issues.txt` を UTF-8（BOM なし）・LF で保存して `{"json", "markdown", "issues"}` の辞書を返す。既存ファイルは上書きする。
+- **出力スキーマの正本**: ファイル配置・JSON フィールド・文字コード契約はデータ構造仕様書（EVIKIT-DS-001）を正本とする。
+- **タイムアウト / キャンセル**: 該当なし。
 
 ### 2.3 入力 DTO スキーマ・パラメータ仕様
 
@@ -496,3 +518,4 @@ sequenceDiagram
 | :------ | :--------- | :---------------- | :------------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）       |
 | Rev.1.1 | 2026-12-14 | evikit 開発チーム | F-014 に CDP のメッセージ形式、使用する命令、ページ内スクリプトを追記し、公式リファレンスへの参照を追加 |
+| Rev.1.2 | 2026-12-27 | evikit 開発チーム | `evikit.report`（F-015〜F-018）の関数契約を追記 |

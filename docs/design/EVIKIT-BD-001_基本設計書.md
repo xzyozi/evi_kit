@@ -5,9 +5,9 @@ document_number: "EVIKIT-BD-001"
 document_role: "normative"
 ssot_scope: "system_architecture"
 status: "approved"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-10"
-updated_at: "2026-12-11"
+updated_at: "2026-12-27"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit 全体の目的・モジュール境界・疎結合アーキテクチャ方針を明記し、開発・拡張時の設計のブレを防ぐため"
@@ -83,6 +83,7 @@ flowchart TD
 
     User --> DB["evikit.db (Read-Only DB照会)"]
     Runner -->|採取画像パス| Evidence["evikit.evidence (Excel貼付)"]
+    Runner -->|RunResult| Report["evikit.report (実行結果テキスト出力)"]
 ```
 
 ### 2.2 コンポーネント責務マッピング
@@ -96,6 +97,7 @@ flowchart TD
 | C-005            | `evikit.probe`    | F9 契機での画面キャプチャ・DOM HTML・操作要素 JSON サマリ保存      | `evikit.scenario` / `snapshot()`, `run_probe()`   | 本書     |
 | C-006            | `evikit.db`       | DB 設定読込、`SELECT`/`WITH` 単一文検査、Read-Only 照会実行        | `psycopg2` (遅延読込) / `check_select()`, `query_rows()` | 本書 |
 | C-007            | `evikit.evidence` | 見出し行検索、画像サイズ調整、別ファイルへの Excel 画像貼付        | `openpyxl`, `Pillow` / `paste()`, `PasteResult`   | 本書     |
+| C-008            | `evikit.report`   | `RunResult` からの JSON・Markdown・要確認テキスト出力              | `evikit.runner` / `result_to_dict()`, `format_markdown()`, `format_issues_text()`, `write_report()` | 本書 |
 
 ---
 
@@ -152,3 +154,4 @@ flowchart TD
 | :------ | :--------- | :--------------- | :----------------------- |
 | Rev.1.0 | 2026-12-10 | evikit 開発チーム | 新規作成（初版制定）     |
 | Rev.1.1 | 2026-12-11 | evikit 開発チーム | DD・DS の作成に伴い参照先を追加。後片付けの記述を実装（終了時に実行）に合わせて修正 |
+| Rev.1.2 | 2026-12-27 | evikit 開発チーム | 実行結果テキスト出力モジュール `evikit.report`（C-008）を追加 |

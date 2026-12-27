@@ -5,9 +5,9 @@ document_number: "EVIKIT-DS-001"
 document_role: "normative"
 ssot_scope: "persistent_data"
 status: "approved"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-11"
-updated_at: "2026-12-11"
+updated_at: "2026-12-27"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit が読み書きするファイル（DB 接続設定、証跡画像、画面調査出力、Excel 証跡ブック）の形式・配置・書き込み契約を定義し、保存形式の不整合を防ぐため"
@@ -32,9 +32,10 @@ related_documents:
   - DB 接続設定 `config/db.ini`（読み取りのみ）
   - 証跡画像ディレクトリ `<evidence_dir>/No.<case>/`（`runner` が書き込み）
   - 画面調査出力 `state_<連番>.png / .html / .json`（`probe` が書き込み）
+  - 実行結果レポート `result.json` / `記録.md` / `issues.txt`（`report` が書き込み）
   - Excel 証跡ブック（入力は読み取りのみ、出力は `evidence.paste` が別ファイルとして書き込み）
   - Edge の一時プロファイル（`cdp` が実行中だけ使う一時データ）
-- **データ形式・文字コード・改行**: 設定ファイルは INI。画面調査の HTML と JSON は UTF-8（BOM なし）・LF。画像は PNG。証跡ブックは Excel（`.xlsx`）。
+- **データ形式・文字コード・改行**: 設定ファイルは INI。画面調査の HTML と JSON、および実行結果レポートの JSON・Markdown・テキストは UTF-8（BOM なし）・LF。画像は PNG。証跡ブックは Excel（`.xlsx`）。
 - **時刻の基準**: ファイル内に時刻は保存しない。ファイルの作成・更新日時は OS のファイルシステムの値に従う。
 - **スキーマの正本形式**: 本書のフィールド表。
 - **機密性・個人情報分類**:
@@ -60,6 +61,7 @@ related_documents:
 | 証跡画像（手順ごと）    | `<evidence_dir>/No.<case>/<手順番号2桁>_<見出し>.png`         | 手順の見出しに対応する画面の PNG                           | 実行ユーザー                               | 試験記録として利用者が保管する。同名は上書きされる             |
 | 証跡画像（自動失敗時）  | `<evidence_dir>/No.<case>/<手順番号2桁>_step<手順番号>_fail.png` | 自動手順が失敗した時点の画面                             | 実行ユーザー                               | 同上                                                           |
 | 画面調査出力            | `<out_dir>/state_<連番2桁>.png / .html / .json`               | 記録時点の画面、DOM、構造の要約                            | 実行ユーザー                               | 利用者が保管する。同名は上書きされる                           |
+| 実行結果レポート        | `<out_dir>/result.json` / `記録.md` / `issues.txt`            | シナリオ成否、手順ごとの実行モード・状態・画像パス・備考、要確認抽出 | 実行ユーザー                      | 利用者が保管する。同名は上書きされる                           |
 | Excel 証跡ブック（入力） | 利用者が指定（`src`）                                         | 試験指示書。シート `No.<case>` に見出しを持つ              | 利用者。読み取りのみ                       | 変更しない（保全）                                             |
 | Excel 証跡ブック（出力） | 利用者が指定（`dst`。`src` と別のパス）                       | 入力ブックに画像を貼り付けた結果                           | 実行ユーザー                               | 既存の場合は上書きされる。必要なら利用者が事前に退避する       |
 | Edge 一時プロファイル   | `<OS の一時ディレクトリ>/evidence_tool_edge_*`                | Edge の `--user-data-dir`。実行中のみ使用                  | 実行ユーザー                               | `Browser.close()` で削除する。異常終了時は残る場合がある       |
@@ -124,6 +126,22 @@ erDiagram
         string viewport
         string interactive
         string text_head
+    }
+    REPORT_OUTPUT_DIR ||--o{ REPORT_STEP : summarizes
+    REPORT_OUTPUT_DIR {
+        string path PK
+        int case
+        string status
+        bool aborted
+        bool cleanup_ok
+        string cleanup_error
+    }
+    REPORT_STEP {
+        int no PK
+        string mode_used
+        string status
+        string images
+        string note
     }
 ```
 
@@ -209,6 +227,25 @@ erDiagram
 - **前提とするシート構成**: 指示書は、見出しの下に 25 行程度の空きを持つ。空きが足りない場合、画像が次の見出しに重なる場合がある（`evikit` は検知しない）。
 - **未検証事項**: `openpyxl` の読込・保存を経由するため、元ブックの内容によっては、図形やフォームコントロールなど `openpyxl` が再現しない要素が出力で失われる可能性がある。利用する指示書での確認を、運用の確認項目とする。
 
+#### REPORT_OUTPUT_DIR / REPORT_STEP（`result.json`、`記録.md`、`issues.txt`）
+
+| JSONパス / フィールド名 | データ型 | 必須性 | NULL可 | デフォルト値 | 許容値・制約条件 | 互換性・移行メモ |
+| :-- | :-- | :--: | :--: | :-- | :-- | :-- |
+| `$.case` | 整数 | 必須 | 不可 | なし | `RunResult.case` | |
+| `$.status` | 文字列 | 必須 | 不可 | なし | `done`、`fallback`、`failed`、`aborted` | |
+| `$.aborted` | 真偽値 | 必須 | 不可 | `false` | `KeyboardInterrupt` による中断時 `true` | |
+| `$.cleanup_ok` | 真偽値 | 必須 | 可 | `null` | `null`: 対象外、`true`: 成功、`false`: 失敗 | |
+| `$.cleanup_error` | 文字列 | 必須 | 不可 | 空文字 | 後片付け失敗時の `型名: メッセージ` | |
+| `$.steps[].no` | 整数 | 必須 | 不可 | なし | `StepResult.no` | |
+| `$.steps[].mode_used` | 文字列 | 必須 | 不可 | なし | `auto`、`manual`、`manual(fallback)` 等 | |
+| `$.steps[].status` | 文字列 | 必須 | 不可 | なし | `done`、`failed` | |
+| `$.steps[].images` | オブジェクト | 必須 | 不可 | 空オブジェクト | 見出し→画像パス文字列。バイナリは含めない | 画像ファイル自体は開かない |
+| `$.steps[].note` | 文字列 | 必須 | 不可 | 空文字 | 失敗原因・未撮影見出し等の補足 | 接続情報・パスワードを含めない |
+
+- `result.json` は UTF-8（BOM なし）・LF・インデント 2・日本語はエスケープしない（末尾改行あり）。
+- `記録.md` は全体状態と手順一覧表（手順 / 実行モード / 状態 / 画像パス / 備考）を持つ Markdown（UTF-8・BOM なし・LF）。
+- `issues.txt` は中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"` のみを抽出した短いテキスト（問題なしの場合は `No.<case>: 問題なし` の 1 行）。
+
 ---
 
 ## 3. 永続化・原子置換契約・排他制御
@@ -221,6 +258,7 @@ erDiagram
 | :------------------ | :---------------------------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------ |
 | 証跡画像            | `Browser.screenshot` が `Path.write_bytes` で直接書く | 書き込み中に中断すると、不完全な PNG が残る場合がある        | 再撮影で上書きする。画像ごとに独立しており他に波及しない |
 | 画面調査出力        | `Path.write_text` で直接書く（UTF-8、LF）             | 同上。HTML・JSON の一部だけが残る場合がある                  | 記録単位で独立しており、再記録で上書きする              |
+| 実行結果レポート    | `Path.write_text` で直接書く（UTF-8、LF）             | 同上。3 ファイルの一部だけが残る場合がある                   | 呼び出し側の `RunResult` から再生成して上書きする       |
 | Excel 出力          | `openpyxl` の `save` で出力先へ直接書く               | 保存中に中断すると、`dst` が不完全になる場合がある           | 入力 `src` は変更しないため、元ブックは常に保全される   |
 | DB 接続設定         | 書き込まない                                          | なし                                                         | 読み取りのみ                                            |
 
@@ -250,6 +288,7 @@ erDiagram
 | `db.ini`       | `[db]` と従来の `[postgresql]`、キー `dbname` と従来の `database` の両方を読む               | 読み取りのみのため該当なし                   | 項目不足は `DbError`                      |
 | 証跡画像       | ファイル名規則（2 桁連番＋整形済み見出し）を変更する場合は、本書と詳細設計書を同時に更新する | 旧形式のファイルは自動変換しない             | 該当なし                                  |
 | 画面調査 JSON  | フィールドを追加する場合は、既存フィールドを変更しない。読み取り側は未知のキーを無視する     | 旧出力は自動変換しない                       | 該当なし                                  |
+| 実行結果 JSON  | フィールドを追加する場合は、既存フィールドを変更しない。読み取り側は未知のキーを無視する     | 旧出力は自動変換しない                       | 該当なし                                  |
 | Excel          | 見出しの正規表現（`^【手順\d+】`）、列（B 列）、シート名（`No.<case>`）の変更は、指示書の作成側と同時に調整する | 入力は変更しないため、元ブックへ戻せる | 見出しなしは `missing_heading` に記録する |
 
 - **旧バージョン互換**: 旧形式のデータ構造を動的に変換する処理はない。
@@ -276,3 +315,4 @@ erDiagram
 | 版数    | 改訂日     | 変更者            | 変更内容・変更理由 (Why) |
 | :------ | :--------- | :---------------- | :----------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）     |
+| Rev.1.1 | 2026-12-27 | evikit 開発チーム | `evikit.report` の出力ファイル（`result.json`、`記録.md`、`issues.txt`）の形式を追記 |
