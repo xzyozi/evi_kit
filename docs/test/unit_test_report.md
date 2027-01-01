@@ -4,9 +4,9 @@ document_type: "test_plan_report"
 document_role: "evidence"
 ssot_scope: "test_evidence"
 status: "approved"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-11"
-updated_at: "2026-12-11"
+updated_at: "2026-12-27"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit コアモジュールの単体テスト対象・実施結果・未実施範囲の記録を残すため"
@@ -25,7 +25,7 @@ related_documents:
 ## 1. 目的・対象範囲
 
 - **目的**: `evikit` の公開インターフェース・安全設計不変条件（DB 読み取り専用検査、手動フォールバック、後片付け保証、画面調査出力）の正常系・異常系振る舞いを検証する。
-- **テスト対象**: `evikit.__init__`, `evikit.cli`, `evikit.scenario`, `evikit.db`, `evikit.probe`, `evikit.runner`。
+- **テスト対象**: `evikit.__init__`, `evikit.cli`, `evikit.scenario`, `evikit.db`, `evikit.probe`, `evikit.runner`, `evikit.report`。
 - **対象外**: 実ブラウザを起動する `evikit.cdp`、および `openpyxl` / `Pillow` を必須とする `evikit.evidence` の実ファイル描画確認。
 - **関連する設計**: [EVIKIT-BD-001_基本設計書.md](../design/EVIKIT-BD-001_基本設計書.md) / [EVIKIT-DD-001_詳細設計書.md](../design/EVIKIT-DD-001_詳細設計書.md)
 
@@ -56,15 +56,22 @@ related_documents:
 | TC-004 | DB 照会（モック） | `query_rows()` をモック `psycopg2` で実行 | `readonly=True`, `autocommit=False`, `rollback` 実行 | 期待通り | Pass | `tests/test_evikit.py` |
 | TC-005 | 画面調査記録 | `run_probe()` にモックアダプタを渡す | `.png` / `.html` / `.json` 保存とサマリ出力 | 期待通り | Pass | `tests/test_evikit.py` |
 | TC-006 | 半自動実行・後片付け | `runner.run()` で途中撮影・リトライ失敗・`KeyboardInterrupt` を発生 | `manual(fallback)` 遷移、中断時も `go_home` 試行 | 期待通り | Pass | `tests/test_evikit.py` |
+| TC-007 | 結果辞書変換（画像非読込） | `result_to_dict()` に未存在の画像パスを渡す | 画像を開かずパス文字列のみを直列化 | 期待通り | Pass | `tests/test_report.py` |
+| TC-008 | 全体状態・問題なし抽出 | 正常完了・後片付け対象外の `RunResult` を整形 | `status="done"`、`issues.txt` に `問題なし` 出力 | 期待通り | Pass | `tests/test_report.py` |
+| TC-009 | 手動フォールバック整形 | `manual(fallback)`・改行/`\|` を含む備考を整形 | `status="fallback"`、表崩れ防止と要確認 1 件抽出 | 期待通り | Pass | `tests/test_report.py` |
+| TC-010 | 中断・失敗・後片付け失敗 | `aborted=True`、`cleanup_ok=False`、`status="failed"` を入力 | `status="aborted"`（優先）、全 3 項目を抽出 | 期待通り | Pass | `tests/test_report.py` |
+| TC-011 | 失敗手順の状態判定 | 手順 1 件が `status="failed"` の結果を変換 | `status="failed"` を返す | 期待通り | Pass | `tests/test_report.py` |
+| TC-012 | レポートファイル保存 | `write_report()` で一時ディレクトリへ保存 | `result.json` / `記録.md` / `issues.txt` が UTF-8（BOM なし）・LF・末尾改行あり | 期待通り | Pass | `tests/test_report.py` |
 
 ## 5. 実施結果
 
 | 実行ID | 実行日 | 実行者・実行環境 | 実行方法 | 結果概要 | 証跡 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | RUN-001 | 2026-12-11 | evikit 開発チーム (macOS / Python 3.12) | `bash .github/ci.sh` | 12 passed（全体カバレッジ 47%、対象コアモジュール 91%〜100%） | `tests/test_evikit.py` / `tests/test_sample.py` |
+| RUN-002 | 2026-12-27 | evikit 開発チーム (macOS / Python 3.12) | `bash .github/ci.sh` | 18 passed（全体カバレッジ 52%、`report.py` 98%） | `tests/test_evikit.py` / `tests/test_report.py` / `tests/test_sample.py` |
 
 - **総合判定**: 合格
-- **判定理由**: 対象範囲とした全 12 ケースが Pass し、Ruff・Mypy を含む品質ゲートをすべて満たしているため。
+- **判定理由**: 対象範囲とした全 18 ケースが Pass し、Ruff・Mypy を含む品質ゲートをすべて満たしているため。
 
 ## 6. 未実施・対象外・テスト差異
 
@@ -82,3 +89,4 @@ related_documents:
 | 版数    | 改訂日     | 変更者           | 変更内容・変更理由 (Why) |
 | :------ | :--------- | :--------------- | :----------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）     |
+| Rev.1.1 | 2026-12-27 | evikit 開発チーム | `evikit.report` の単体テスト（TC-007〜TC-012）と RUN-002 結果を反映 |

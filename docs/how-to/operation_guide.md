@@ -4,9 +4,9 @@ document_type: "operation_procedure"
 document_role: "procedure"
 ssot_scope: "operation"
 status: "approved"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-11"
-updated_at: "2026-12-11"
+updated_at: "2026-12-27"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit の基本セットアップ・実行手順と、実行中の異常・中断時の対応手順を簡潔に定義するため"
@@ -26,7 +26,7 @@ related_documents:
 ## 1. 目的・対象範囲
 
 - **目的**: `evikit` を用いた環境準備、画面構造調査、半自動シナリオ実行、Excel 証跡貼付の基本操作と異常時の対処を明確にする。
-- **対象**: `evikit` CLI および Python モジュール（`cdp`, `probe`, `runner`, `db`, `evidence`）。
+- **対象**: `evikit` CLI および Python モジュール（`cdp`, `probe`, `runner`, `db`, `evidence`, `report`）。
 - **対象外**: 個別業務システム固有の画面操作・業務 SQL・運用時間帯の排他ルール。
 - **実施タイミング**: 試験準備時・試験実施時・証跡作成時。
 
@@ -48,7 +48,8 @@ related_documents:
 | 2 | 画面構造調査（`probe.run_probe`）を実行し、対象画面で `F9` を押して記録、完了後 `Enter` で終了する | 出力ディレクトリに `.png` / `.html` / `.json` が連番で保存される | 要素が取得できない場合は iframe / Shadow DOM の制約対象外か確認する |
 | 3 | 事前確認として `db.query_rows` を実行する（`SELECT` / `WITH` 単一文のみ） | 読み取り専用セッションで結果行が返り、終了時に自動ロールバックされる | `DbError` 発生時は SQL が単一の `SELECT`/`WITH` 文か、設定ファイルの必須項目が揃っているか確認する |
 | 4 | `runner.run` でシナリオを実行する | 自動手順が実行され、失敗時はリトライ後に `manual(fallback)` へ切り替わり進行する | `cleanup_ok=False` が返った場合は手動で対象画面の「ホームに戻る」操作を実施し排他を解除する |
-| 5 | `evidence.paste` で撮影画像を別名の Excel ファイルへ貼り付ける | 指定見出しの下に画像が配置され、`PasteResult` に未配置見出しの有無が返る | `missing_heading` が空でない場合は対象シートの見出し文字列（`【手順n】...`）を照合する |
+| 5 | 必要に応じて `report.write_report` で実行結果（`RunResult`）を保存する | 指定ディレクトリに `result.json` / `記録.md` / `issues.txt` が UTF-8（BOM なし）・LF で出力される | `issues.txt` に中断・後片付け失敗・手動フォールバックが出ていないか確認し、再実行または手動解除を行う |
+| 6 | `evidence.paste` で撮影画像を別名の Excel ファイルへ貼り付ける | 指定見出しの下に画像が配置され、`PasteResult` に未配置見出しの有無が返る | `missing_heading` が空でない場合は対象シートの見出し文字列（`【手順n】...`）を照合する |
 
 ## 4. 関連文書
 
@@ -69,3 +70,4 @@ related_documents:
 | 版数    | 改訂日     | 変更者           | 変更内容・変更理由 (Why) |
 | :------ | :--------- | :--------------- | :----------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）     |
+| Rev.1.1 | 2026-12-27 | evikit 開発チーム | `evikit.report`（`report.write_report`）の手順を追記 |

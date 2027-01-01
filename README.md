@@ -9,6 +9,7 @@
 - **画面構造調査 (`probe`)**: ユーザー操作と F9 キーによる記録で、画面キャプチャ・HTML・操作要素サマリ JSON を保存します。
 - **読み取り専用 DB 照会 (`db`)**: `SELECT` / `WITH` の単一クエリのみを許可し、Read-Only セッション・終了時ロールバックを強制します。
 - **証跡貼付 (`evidence`)**: 元の Excel ファイルを変更せず、見出し行を基準にリサイズした画像を別ファイルへ貼り付けます。
+- **実行結果テキスト出力 (`report`)**: `RunResult` から `result.json` / `記録.md` / `issues.txt` を UTF-8（BOM なし）・LF で出力し、失敗・手動フォールバック等の要確認箇所を抽出します（画像バイナリは含めません）。
 
 ## ディレクトリ構成
 
@@ -22,7 +23,8 @@ evi_kit/
 │   ├── cdp.py         # Edge / CDP 操作基盤
 │   ├── probe.py       # 画面構造調査 (DOM / 要素サマリ)
 │   ├── db.py          # 読み取り専用 DB 照会
-│   └── evidence.py    # Excel エビデンス貼付
+│   ├── evidence.py    # Excel エビデンス貼付
+│   └── report.py      # 実行結果テキスト出力 (JSON / Markdown / 要確認抽出)
 ├── tests/             # pytest ユニットテスト
 ├── docs/              # 設計書・開発基盤ドキュメント
 ├── pyproject.toml     # パッケージ定義・Ruff / Mypy / Pytest 設定
