@@ -62,6 +62,8 @@ def run(
     max_retry: int = 2,
     log: Callable[[str], None] = print,
 ) -> RunResult:
+    if max_retry < 0:
+        raise ValueError("max_retry は 0 以上を指定してください")
     result = RunResult(case=scenario.case)
     case_dir = Path(evidence_dir) / f"No.{scenario.case}"
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -103,11 +105,15 @@ def _run_step(step: Step, adapter: Adapter, case_dir: Path, max_retry: int, log:
                 captured.add(i)
 
         for attempt in range(1 + max_retry):
+            captured.clear()
+            res.images.clear()
             try:
                 adapter.perform(step, capture)
                 last_error = ""
                 break
             except StepError as e:
+                captured.clear()
+                res.images.clear()
                 last_error = str(e)
                 log(f"手順{step.no}: 自動の実行に失敗（{attempt + 1}回目）: {e}")
         if last_error:

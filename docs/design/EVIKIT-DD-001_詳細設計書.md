@@ -5,9 +5,9 @@ document_number: "EVIKIT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "approved"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-11"
-updated_at: "2026-12-27"
+updated_at: "2027-01-02"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit コアモジュールの関数契約、DTO、実行制御の状態遷移、失敗時契約を定義し、実装・変更時の不整合やバグを防ぐため"
@@ -81,7 +81,7 @@ related_documents:
 
 - **対象機能・関数名**: `evikit.runner.run(scenario, adapter, evidence_dir, max_retry=2, log=print) -> RunResult`
 - **機能概要**: シナリオの手順を `scenario.steps` の順に 1 件ずつ実行し、結果を `RunResult` に集約する。終了時（正常・中断・例外）に、条件を満たす場合は後片付け `Adapter.go_home()` を必ず試行する。
-- **事前条件**: `adapter` が `Adapter` Protocol の 4 操作（`perform`、`wait_user`、`screenshot`、`go_home`）を実装している。`evidence_dir` が書き込み可能である。
+- **事前条件**: `adapter` が `Adapter` Protocol の 4 操作（`perform`、`wait_user`、`screenshot`、`go_home`）を実装している。`evidence_dir` が書き込み可能である。`max_retry` は 0 以上（負数は `ValueError`）。
 - **事後条件**:
   - `evidence_dir/No.<case>/` を作成済み（既存でもエラーにしない）。
   - 正常終了時は、全手順分の `StepResult` が `RunResult.steps` に順序どおり入っている。
@@ -98,6 +98,7 @@ related_documents:
 - **事後条件**:
   - 自動成功: `perform` の途中で `capture(i)` により撮影した画像と、`perform` 後に未撮影の見出しの画像を `StepResult.images` に格納する。
   - 自動失敗（`StepError` が `1 + max_retry` 回続いた場合）: 失敗画面を `<手順番号2桁>_step<手順番号>_fail.png` として保存を試み、`mode_used="manual(fallback)"` へ切り替えて `_manual` を呼ぶ。
+  - 各試行の開始時および `StepError` 捕捉時に、その手順の `captured` と `StepResult.images` を初期化し、失敗試行の途中撮影画像が次回試行や手動フォールバック後の結果に残らないようにする。
   - 失敗画面の保存に失敗した場合は、保存失敗を無視して `note` に原因だけを記録し、手動へ続行する。
   - 手動: `_manual` の結果を返す。`mode_used` は `step.mode` の値のまま保持する。
 - **タイムアウト / キャンセル**: 再試行間の待機時間は設けない（即時再試行）。
@@ -117,15 +118,14 @@ related_documents:
 #### 機能契約（機能ID: F-006）
 
 - **対象機能・関数名**: `evikit.db.check_select(sql) -> str`
-- **機能概要**: 前後の空白と末尾の `;` を除いた SQL を返す。先頭語が `select` または `with`（大文字小文字不問）の単一文だけを許可する。
-- **事後条件**: 本文に `;` が残る場合は複文として拒否する（文字列リテラル内の `;` も拒否対象になる）。許可しない先頭語は `DbError` とする。
-- **事前条件・注意**: 空文字または空白のみの SQL は `DbError` ではなく `IndexError` になる（既知事項。第 7 章）。
+- **機能概要**: 前後の空白と末尾の `;` を除いた SQL を返す。検査用に先頭の SQL コメント（`-- ...` および `/* ... */`）を除いた上で、先頭語が `select` または `with`（大文字小文字不問、直後の単語境界を許容し `SELECT(1)` も許可）の単一文だけを許可する。
+- **事後条件**: 空文字・空白のみ・`;` のみ、および許可しない先頭語は `DbError` とする。本文に `;` が残る場合は複文として拒否する（文字列リテラル内の `;` も拒否対象になる）。
 
 #### 機能契約（機能ID: F-007）
 
 - **対象機能・関数名**: `evikit.db.read_config(path=CONFIG) -> dict`
 - **機能概要**: `db.ini` の `[db]`、なければ `[postgresql]` セクションを読み、接続情報の辞書を返す。キー名の別名（`dbname` / `database`）、既定値（`port=5432`、`schema=public`）、必須項目（`host`、`dbname`、`user`、`password`）はデータ構造仕様書（EVIKIT-DS-001）の 2.2 を正本とする。
-- **事後条件**: ファイルがない、セクションがない、必須項目が欠けている場合は `DbError`。欠けた項目名は通知するが、値（パスワード等）は例外メッセージに含めない。
+- **事後条件**: ファイルがない、セクションがない、必須項目が欠けている、`schema` が識別子（`^[A-Za-z_][A-Za-z0-9_]*$`）に一致しない場合は `DbError`。欠けた項目名は通知するが、値（パスワード・不正な `schema` 文字列等）は例外メッセージに含めない。
 
 #### 機能契約（機能ID: F-008）
 
@@ -135,7 +135,7 @@ related_documents:
 - **事後条件**:
   - 接続時に `connect_timeout=10`（秒）を指定し、`search_path` をスキーマに設定する。
   - セッションを `readonly=True`、`autocommit=False` に設定する。
-  - すべての値は文字列へ変換し、前後の空白を除去する（固定長文字列の末尾空白対策）。`NULL` は空文字にする。
+  - すべての値は文字列へ変換し、前後の空白を除去する（固定長文字列の末尾空白対策）。`NULL` は空文字にする。`cur.description` が `None` の場合は空リストを返す。
   - 正常・異常のいずれの場合も、`finally` で `rollback` と `close` を実行する。
   - `check_select` による検査は第一防御、読み取り専用セッションは第二防御とする。`WITH` で始まる更新系の文は、DB 側の読み取り専用で拒否される。
 - **タイムアウト / キャンセル**: 接続は 10 秒。クエリ実行のタイムアウトは設定しない。
@@ -183,7 +183,7 @@ related_documents:
   - 文字検索は空白・改行を無視し、`exact=True` では完全一致、`False` では部分一致とする。複数一致した場合は、他の一致要素を内包する外側の要素を除外し、`index` 番目（負数は後ろから）を選ぶ。
   - `wait_until` / `wait_text`: 条件が真になるまで 0.2 秒間隔で評価する。評価中の `CdpError` は画面切り替え中とみなして無視する。
 - **事前条件**: `Browser` が初期化済みで接続中である。
-- **事後条件**: 要素が見つからない場合は `CdpError`（`画面に<対象>が見つかりません`）。ブラウザが閉じられた場合は `CdpError`（`ブラウザが閉じられました`）。
+- **事後条件**: 要素が見つからない場合は `CdpError`（`画面に<対象>が見つかりません`）。ブラウザが閉じられた場合は `CdpError`（`ブラウザが閉じられました`）。受信待ちで `TimeoutError` が発生した場合も `CdpError`（`<method> がタイムアウトしました`）へ変換する。
 - **制約**: iframe と Shadow DOM 内の要素、ブラウザ標準ダイアログ（`alert`、`confirm`）は対象外とする（基本設計書 1.1）。
 
 **CDP のメッセージ形式**（`Browser.call` が扱う。形式の正本は公式リファレンス）
@@ -229,11 +229,12 @@ DOM の操作は、CDP の DOM 専用の命令を使わず、`Runtime.evaluate` 
   1. `aborted` が真なら `"aborted"`
   2. `cleanup_ok is False`、またはいずれかの手順が `status != "done"` なら `"failed"`
   3. いずれかの手順が `mode_used == "manual(fallback)"` なら `"fallback"`
-  4. それ以外は `"done"`
+  4. いずれかの手順の `note` に `撮影されませんでした:` を含むなら `"incomplete"`
+  5. それ以外は `"done"`
 - **事後条件**:
   - `result_to_dict`: `images` は見出し→パス文字列（`str(path)`）の辞書へ変換する。
   - `format_markdown`: セル内の改行を空白 1 つへ畳み、`|` を `\|` へエスケープした表を含む UTF-8・LF 文字列（末尾改行あり）を返す。
-  - `format_issues_text`: 中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"` のみを列挙する。該当なしの場合は `No.<case>: 問題なし` の 1 行を返す。
+  - `format_issues_text`: 中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"`・未撮影（`note` に `撮影されませんでした:` を含む手順）のみを列挙する。該当なしの場合は `No.<case>: 問題なし` の 1 行を返す。
   - `write_report`: `out_dir` を作成し、`result.json`、`記録.md`、`issues.txt` を UTF-8（BOM なし）・LF で保存して `{"json", "markdown", "issues"}` の辞書を返す。既存ファイルは上書きする。
 - **出力スキーマの正本**: ファイル配置・JSON フィールド・文字コード契約はデータ構造仕様書（EVIKIT-DS-001）を正本とする。
 - **タイムアウト / キャンセル**: 該当なし。
@@ -502,7 +503,7 @@ sequenceDiagram
 
 | #   | 対象         | 事象                                                                                                                       | 影響                                                         |
 | :-- | :----------- | :------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------- |
-| 1   | `db`         | `check_select("")` が `DbError` ではなく `IndexError` になる                                                               | 呼び出し側が `DbError` だけを捕捉すると漏れる                |
+| 1   | `db`         | ~~`check_select("")` が `DbError` ではなく `IndexError` になる~~（Rev.1.3 で解消済み）                                     | 解消済み                                                     |
 | 2   | `db`         | 文字列リテラル内の `;` を複文として拒否する                                                                                | 正当な SELECT が拒否される場合がある（安全側の誤検知）       |
 | 3   | `db`         | `psycopg2` を `check_select` より前に読み込む                                                                              | 未導入環境では、SQL 不正より先に `ImportError` になる        |
 | 4   | `runner`     | `StepResult.status` に `failed` を設定する経路がない                                                                       | 自動失敗後に手動で完了した手順も `done` になる               |
@@ -519,3 +520,4 @@ sequenceDiagram
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）       |
 | Rev.1.1 | 2026-12-14 | evikit 開発チーム | F-014 に CDP のメッセージ形式、使用する命令、ページ内スクリプトを追記し、公式リファレンスへの参照を追加 |
 | Rev.1.2 | 2026-12-27 | evikit 開発チーム | `evikit.report`（F-015〜F-018）の関数契約を追記 |
+| Rev.1.3 | 2027-01-02 | evikit 開発チーム | Issue #23 P1 対応（H-1 タイムアウト変換、H-2 リトライ時画像リセット・`max_retry` 検証、H-3 未撮影抽出・`incomplete`、H-5 `db` 境界条件・`schema` 検証・`cur.description` ガード）を反映 |

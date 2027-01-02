@@ -135,3 +135,23 @@ def test_write_report_writes_utf8_no_bom_lf(tmp_path: Path) -> None:
     parsed = json.loads(paths["json"].read_text(encoding="utf-8"))
     assert parsed["case"] == 5
     assert parsed["status"] == "fallback"
+
+
+def test_manual_missing_shot_sets_incomplete_and_is_extracted() -> None:
+    result = RunResult(
+        case=6,
+        steps=[
+            StepResult(
+                no=1,
+                mode_used="manual",
+                status="done",
+                note="撮影されませんでした: ['【手順1】確認']",
+            )
+        ],
+    )
+
+    assert result_to_dict(result)["status"] == "incomplete"
+    issues = format_issues_text(result)
+    assert "要確認 1 件" in issues
+    assert "手順1 (manual / done)" in issues
+    assert "撮影されませんでした" in issues

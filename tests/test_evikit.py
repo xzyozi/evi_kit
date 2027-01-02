@@ -253,3 +253,109 @@ def test_runner_manual_skip_and_abort_cleanup_failure(tmp_path: Path) -> None:
     assert "RuntimeError: home failed" in res.cleanup_error
     assert len(res.steps) == 1
     assert "撮影されませんでした" in res.steps[0].note
+
+
+def test_check_select_edge_cases() -> None:
+    for invalid in ("", "   ", ";", "DELETE FROM users"):
+        with pytest.raises(DbError):
+            check_select(invalid)
+
+    assert check_select("SELECT(1)") == "SELECT(1)"
+    assert check_select("-- comment\nSELECT 1") == "-- comment\nSELECT 1"
+    assert check_select("/* header */ WITH x AS (SELECT 1) SELECT * FROM x") == (
+        "/* header */ WITH x AS (SELECT 1) SELECT * FROM x"
+    )
+
+
+def test_read_config_rejects_invalid_schema(tmp_path: Path) -> None:
+    bad_schema = tmp_path / "bad_schema.ini"
+    bad_schema.write_text(
+        "[db]\nhost = localhost\ndbname = app\nuser = reader\npassword = pw\nschema = public -c statement_timeout=0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(DbError, match="schema"):
+        read_config(bad_schema)
+
+
+def test_query_rows_returns_empty_when_description_is_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ini = tmp_path / "db.ini"
+    ini.write_text(
+        "[db]\nhost = localhost\ndbname = app\nuser = reader\npassword = pw\n",
+        encoding="utf-8",
+    )
+
+    class EmptyCursor:
+        description = None
+
+        def __enter__(self) -> "EmptyCursor":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, sql: str) -> None:
+            return None
+
+    class EmptyConn:
+        def set_session(self, readonly: bool, autocommit: bool) -> None:
+            return None
+
+        def cursor(self) -> EmptyCursor:
+            return EmptyCursor()
+
+        def rollback(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    fake_psycopg2 = SimpleNamespace(Error=RuntimeError, connect=lambda **kwargs: EmptyConn())
+    monkeypatch.setitem(sys.modules, "psycopg2", fake_psycopg2)
+
+    assert query_rows("SELECT 1", path=ini) == []
+
+
+def test_runner_rejects_negative_max_retry(tmp_path: Path) -> None:
+    class DummyAdapter:
+        def perform(self, step: Step, capture: Callable[[int], None] | None = None) -> None:
+            return None
+
+        def wait_user(self, step: Step, prompt: str, with_shot: bool) -> str:
+            return "next"
+
+        def screenshot(self, path: Path) -> None:
+            return None
+
+        def go_home(self) -> None:
+            return None
+
+    with pytest.raises(ValueError, match="max_retry"):
+        run(Scenario(case=1, steps=[Step(no=1, mode="auto")]), DummyAdapter(), tmp_path, max_retry=-1)
+
+
+def test_runner_clears_captured_images_on_retry_and_fallback(tmp_path: Path) -> None:
+    class FlakyCaptureAdapter:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def perform(self, step: Step, capture: Callable[[int], None] | None = None) -> None:
+            self.calls += 1
+            assert capture is not None
+            capture(0)
+            raise StepError("失敗")
+
+        def wait_user(self, step: Step, prompt: str, with_shot: bool) -> str:
+            return "next"
+
+        def screenshot(self, path: Path) -> None:
+            path.write_bytes(b"png")
+
+        def go_home(self) -> None:
+            return None
+
+    scenario = Scenario(case=4, steps=[Step(no=1, mode="auto", shots=["【手順1】画面"])])
+    res = run(scenario, FlakyCaptureAdapter(), tmp_path, max_retry=1, log=lambda _: None)
+
+    assert res.steps[0].mode_used == "manual(fallback)"
+    assert res.steps[0].images == {}
+    assert "撮影されませんでした" in res.steps[0].note

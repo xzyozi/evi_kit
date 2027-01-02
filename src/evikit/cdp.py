@@ -185,6 +185,8 @@ class Browser:
                 msg = json.loads(self.ws.recv(timeout=remaining))
             except ConnectionClosed as e:
                 raise CdpError("ブラウザが閉じられました") from e
+            except TimeoutError as e:
+                raise CdpError(f"{method} がタイムアウトしました") from e
             if msg.get("id") == mid:
                 if "error" in msg:
                     raise CdpError(f"{method}: {msg['error'].get('message')}")
