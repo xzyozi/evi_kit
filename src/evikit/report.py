@@ -10,6 +10,12 @@ from typing import Any
 
 from .runner import RunResult
 
+_MISSING_SHOT_MARKER = "撮影されませんでした:"
+
+
+def _has_missing_shots(note: str) -> bool:
+    return _MISSING_SHOT_MARKER in note
+
 
 def _overall_status(result: RunResult) -> str:
     if result.aborted:
@@ -18,6 +24,8 @@ def _overall_status(result: RunResult) -> str:
         return "failed"
     if any(s.mode_used == "manual(fallback)" for s in result.steps):
         return "fallback"
+    if any(_has_missing_shots(s.note) for s in result.steps):
+        return "incomplete"
     return "done"
 
 
@@ -88,7 +96,7 @@ def format_issues_text(result: RunResult) -> str:
         detail = f": {result.cleanup_error}" if result.cleanup_error else ""
         items.append(f"- 後片付け失敗{detail}")
     for s in result.steps:
-        if s.status != "done" or s.mode_used == "manual(fallback)":
+        if s.status != "done" or s.mode_used == "manual(fallback)" or _has_missing_shots(s.note):
             note = f" — {' '.join(s.note.splitlines())}" if s.note else ""
             items.append(f"- 手順{s.no} ({s.mode_used} / {s.status}){note}")
     if not items:

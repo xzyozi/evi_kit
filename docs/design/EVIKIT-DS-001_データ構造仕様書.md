@@ -5,9 +5,9 @@ document_number: "EVIKIT-DS-001"
 document_role: "normative"
 ssot_scope: "persistent_data"
 status: "approved"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-11"
-updated_at: "2026-12-27"
+updated_at: "2027-01-02"
 author: "evikit 開発チーム"
 owner: "evikit 開発チーム"
 purpose: "evikit が読み書きするファイル（DB 接続設定、証跡画像、画面調査出力、Excel 証跡ブック）の形式・配置・書き込み契約を定義し、保存形式の不整合を防ぐため"
@@ -232,7 +232,7 @@ erDiagram
 | JSONパス / フィールド名 | データ型 | 必須性 | NULL可 | デフォルト値 | 許容値・制約条件 | 互換性・移行メモ |
 | :-- | :-- | :--: | :--: | :-- | :-- | :-- |
 | `$.case` | 整数 | 必須 | 不可 | なし | `RunResult.case` | |
-| `$.status` | 文字列 | 必須 | 不可 | なし | `done`、`fallback`、`failed`、`aborted` | |
+| `$.status` | 文字列 | 必須 | 不可 | なし | `done`、`incomplete`、`fallback`、`failed`、`aborted` | |
 | `$.aborted` | 真偽値 | 必須 | 不可 | `false` | `KeyboardInterrupt` による中断時 `true` | |
 | `$.cleanup_ok` | 真偽値 | 必須 | 可 | `null` | `null`: 対象外、`true`: 成功、`false`: 失敗 | |
 | `$.cleanup_error` | 文字列 | 必須 | 不可 | 空文字 | 後片付け失敗時の `型名: メッセージ` | |
@@ -244,7 +244,7 @@ erDiagram
 
 - `result.json` は UTF-8（BOM なし）・LF・インデント 2・日本語はエスケープしない（末尾改行あり）。
 - `記録.md` は全体状態と手順一覧表（手順 / 実行モード / 状態 / 画像パス / 備考）を持つ Markdown（UTF-8・BOM なし・LF）。
-- `issues.txt` は中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"` のみを抽出した短いテキスト（問題なしの場合は `No.<case>: 問題なし` の 1 行）。
+- `issues.txt` は中断・後片付け失敗・`status != "done"`・`mode_used == "manual(fallback)"`・未撮影（`note` に `撮影されませんでした:` を含む手順）のみを抽出した短いテキスト（問題なしの場合は `No.<case>: 問題なし` の 1 行）。
 
 ---
 
@@ -316,3 +316,4 @@ erDiagram
 | :------ | :--------- | :---------------- | :----------------------- |
 | Rev.1.0 | 2026-12-11 | evikit 開発チーム | 新規作成（初版制定）     |
 | Rev.1.1 | 2026-12-27 | evikit 開発チーム | `evikit.report` の出力ファイル（`result.json`、`記録.md`、`issues.txt`）の形式を追記 |
+| Rev.1.2 | 2027-01-02 | evikit 開発チーム | `$.status` に `incomplete` を追加し、`issues.txt` の抽出条件に未撮影手順を追記（Issue #23 H-3） |
